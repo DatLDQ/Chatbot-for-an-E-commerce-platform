@@ -76,6 +76,7 @@ User Question
         │
         ▼
  SQLite Chat History
+
 ```
 
 ---
@@ -87,6 +88,9 @@ RAG-system-for-an-E-commerce-platform/
 │
 ├── hathyo_products.json    # Original Product Data
 ├── ThongTinHathyo.md       # Original Company Information
+├── assets/                 # Image assets for README
+│   └── architecture.png
+├── banner.png              # Banner image for README
 ├── static/                 # Frontend resources
 │
 ├── ingest.py               # Build vector index
@@ -99,22 +103,23 @@ RAG-system-for-an-E-commerce-platform/
 ├── requirements.txt
 ├── README.md
 └── .env
+
 ```
 
 ---
 
 ## Technologies
 
-| Category        | Technology           |
-| --------------- | -------------------- |
-| Language        | Python 3.12+         |
-| Framework       | FastAPI              |
-| LLM             | Gemini, OpenAI, Groq |
-| RAG Framework   | LlamaIndex           |
-| Embedding Model | Gemini, OpenAI       |
-| Retrieval       | Vector Search + BM25 |
-| Reranking       | bge-reranker-v2-m3   |
-| Database        | SQLite (aiosqlite)   |
+| Category | Technology |
+| --- | --- |
+| Language | Python 3.12+ |
+| Framework | FastAPI |
+| LLM | Gemini, OpenAI, Groq |
+| RAG Framework | LlamaIndex |
+| Embedding Model | Gemini, OpenAI |
+| Retrieval | Vector Search + BM25 |
+| Reranking | bge-reranker-v2-m3 |
+| Database | SQLite (aiosqlite) |
 
 ---
 
@@ -123,14 +128,16 @@ RAG-system-for-an-E-commerce-platform/
 Clone repository:
 
 ```bash
-git clone https://github.com/DatLDQ/RAG-system-for-an-E-commerce-platform.git
+git clone [https://github.com/DatLDQ/RAG-system-for-an-E-commerce-platform.git](https://github.com/DatLDQ/RAG-system-for-an-E-commerce-platform.git)
 cd RAG-system-for-an-E-commerce-platform
+
 ```
 
 Install dependencies:
 
 ```bash
 pip install -r requirements.txt
+
 ```
 
 Create environment file (`.env`):
@@ -158,6 +165,7 @@ ADMIN_API_KEY=your_admin_secret
 
 # CORS
 ALLOWED_ORIGINS=*
+
 ```
 
 ---
@@ -168,8 +176,8 @@ Generate embeddings and create vector index from the JSON and MD files:
 
 ```bash
 python ingest.py
+
 ```
-*(The ingestion script supports checkpointing and will resume from the last successful batch if interrupted).*
 
 ---
 
@@ -177,41 +185,23 @@ python ingest.py
 
 ```bash
 uvicorn backend_rag:app --host 0.0.0.0 --port 8000 --reload
+
 ```
-
-Open your frontend or test the API at:
-
-```text
-http://127.0.0.1:8000
-```
-
----
-
-## Retrieval Pipeline
-
-1. User submits a question.
-2. The system checks for structured intents (e.g., counting products, filtering by price/stock). If matched, it queries the Pandas DataFrame directly.
-3. If no structured intent, the Query Fusion Retriever is triggered.
-4. Vector Search retrieves semantic matches.
-5. ViBM25 (customized for Vietnamese) retrieves keyword matches.
-6. Results are merged and reranked using a Cross-Encoder (`bge-reranker-v2-m3`).
-7. A Relative Score Filter removes irrelevant chunks.
-8. The selected LLM (with fallback support) generates the final answer based on the context and conversation history.
-9. Chat memory and sources are stored in the SQLite database.
-
----
-
-## Future Improvements
-
-* Vector Database Integration (ChromaDB / Qdrant / Milvus)
-* Semantic Chunking for Markdown files
-* More advanced Query Rewriting
-* Multi-document Collections
-* User Authentication
-* Docker Deployment
 
 ---
 
 ## Author
 
 DatLDQ
+
+```
+
+### Bước 3: Đẩy tất cả lên GitHub
+Bây giờ mọi thứ dưới máy tính đã chuẩn, bạn mở Terminal lên và chạy 3 lệnh này để đồng bộ lên GitHub:
+
+```bash
+git add README.md banner.png assets/
+git commit -m "Cập nhật README hoàn chỉnh và thêm hình ảnh assets"
+git push origin main
+
+```
