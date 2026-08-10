@@ -86,7 +86,6 @@ RAG-system-for-an-E-commerce-platform/
 ├── ThongTinHathyo.md       # Original Company Information
 ├── assets/                 # Image assets for README
 │   └── architecture.png
-├── banner.png              # Banner image for README
 ├── static/                 # Frontend resources
 │
 ├── ingest.py               # Build vector index
