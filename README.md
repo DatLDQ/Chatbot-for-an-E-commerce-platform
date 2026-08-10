@@ -192,12 +192,3 @@ DatLDQ
 
 ```
 
-### Bước 3: Đẩy tất cả lên GitHub
-Bây giờ mọi thứ dưới máy tính đã chuẩn, bạn mở Terminal lên và chạy 3 lệnh này để đồng bộ lên GitHub:
-
-```bash
-git add README.md banner.png assets/
-git commit -m "Cập nhật README hoàn chỉnh và thêm hình ảnh assets"
-git push origin main
-
-```
