@@ -1,4 +1,5 @@
 # RAG Chatbot for E-commerce Platform
+
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.12-blue" />
   <img src="https://img.shields.io/badge/FastAPI-Backend-green" />
@@ -12,11 +13,10 @@ A Retrieval-Augmented Generation (RAG) chatbot designed for an E-commerce platfo
 The system integrates Google Gemini, LlamaIndex, Hybrid Retrieval (Vector Search + BM25), and Cross-Encoder Reranking to provide accurate and context-aware responses based on provided product data and company information.
 
 ---
+
 ## Architecture
 
-<p align="center">
-  <img src="assets/architecture.png" width="1000"/>
-</p>
+![System Architecture](assets/architecture.png)
 
 ## Features
 
