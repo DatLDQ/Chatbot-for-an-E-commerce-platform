@@ -6,3 +6,6 @@ raw_files/
 data/
 Backup/
 cache_answers.json
+extract_text.py
+split_data.py
+venv/

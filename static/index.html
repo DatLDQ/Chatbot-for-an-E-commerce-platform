@@ -3,97 +3,96 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Trợ lý ảo KTCT Mác - Lênin</title>
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
-    <style>
-        body { font-family: 'Roboto', sans-serif; max-width: 900px; margin: 0 auto; padding: 40px 20px; background-color: #f4f7f6; }
-        .chat-container { background: white; padding: 40px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
-        h1 { color: #2c3e50; text-align: center; margin-bottom: 40px; font-weight: 700; }
-        .input-group { display: flex; gap: 15px; position: relative; margin-bottom: 30px; }
-        input { flex-grow: 1; padding: 15px 20px; border: 2px solid #e0e6ed; border-radius: 12px; font-size: 16px; outline: none; transition: 0.3s; }
-        input:focus { border-color: #3498db; }
-        button { padding: 15px 30px; background-color: #3498db; color: white; border: none; border-radius: 12px; cursor: pointer; font-weight: 600; transition: 0.3s; }
-        button:hover { background-color: #2980b9; }
-        button:disabled { background-color: #bdc3c7; cursor: not-allowed; }
-        #response-area { margin-top: 30px; line-height: 1.8; color: #34495e; }
-        .bot-msg { background: #f8f9fa; padding: 25px; border-radius: 15px; border-left: 5px solid #3498db; animation: fadeIn 0.5s ease; }
-        .error { color: #e74c3c; background: #fde8e7; padding: 15px; border-radius: 10px; }
-        .loading { display: none; text-align: center; margin: 20px 0; color: #7f8c8d; font-style: italic; }
-        .bot-msg b { color: #2c3e50; font-weight: 700; }
-        hr { border: 0; border-top: 1px solid #eee; margin: 20px 0; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-    </style>
+    <title>HATHYO - Trợ lý mua sắm</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="chat-container">
-        <h1>🎓 Trợ Lý Kinh Tế Chính Trị</h1>
-        <div class="input-group">
-            <input type="text" id="query" placeholder="Hãy hỏi tôi gì đó về môn Kinh tế Chính trị Mác - Lênin" onkeypress="handleEnter(event)">
-            <button onclick="sendQuery()" id="btn-submit">Gửi câu hỏi</button>
+    <div class="app-shell">
+        <!-- Sidebar: lịch sử hội thoại -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <span class="brand-mark-small" aria-hidden="true">
+                    <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M20 34C20 34 8 27.5 8 17.5C8 11.7 12.7 7 18.5 7C19.9 7 21.2 7.3 22.3 7.9C23 4.8 25.8 2.5 29.1 2.5C33 2.5 36.2 5.7 36.2 9.6C36.2 21.6 20 34 20 34Z" fill="url(#leafGradSmall)"/>
+                        <path d="M20 34V17" stroke="#234F3A" stroke-width="1.6" stroke-linecap="round"/>
+                        <defs>
+                            <linearGradient id="leafGradSmall" x1="8" y1="2.5" x2="36.2" y2="34" gradientUnits="userSpaceOnUse">
+                                <stop stop-color="#3E8863"/>
+                                <stop offset="1" stop-color="#234F3A"/>
+                            </linearGradient>
+                        </defs>
+                    </svg>
+                </span>
+                <span class="sidebar-title">HATHYO</span>
+            </div>
+
+            <button type="button" class="btn-new-chat" id="btn-new-chat">
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+                    <path d="M10 4V16M4 10H16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+                <span>Cuộc trò chuyện mới</span>
+            </button>
+
+            <div class="conversation-list" id="conversation-list"></div>
+        </aside>
+
+        <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+        <!-- Khu vực chat chính -->
+        <div class="app-main">
+            <header class="app-header">
+                <button type="button" class="btn-icon" id="btn-sidebar-toggle" aria-label="Mở/đóng lịch sử trò chuyện">
+                    <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
+                        <path d="M3 5H17M3 10H17M3 15H17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                    </svg>
+                </button>
+                <div class="brand">
+                    <span class="brand-mark" aria-hidden="true">
+                        <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M20 34C20 34 8 27.5 8 17.5C8 11.7 12.7 7 18.5 7C19.9 7 21.2 7.3 22.3 7.9C23 4.8 25.8 2.5 29.1 2.5C33 2.5 36.2 5.7 36.2 9.6C36.2 21.6 20 34 20 34Z" fill="url(#leafGrad)"/>
+                            <path d="M20 34V17" stroke="#234F3A" stroke-width="1.6" stroke-linecap="round"/>
+                            <defs>
+                                <linearGradient id="leafGrad" x1="8" y1="2.5" x2="36.2" y2="34" gradientUnits="userSpaceOnUse">
+                                    <stop stop-color="#3E8863"/>
+                                    <stop offset="1" stop-color="#234F3A"/>
+                                </linearGradient>
+                            </defs>
+                        </svg>
+                    </span>
+                    <div class="brand-text">
+                        <h1>HATHYO</h1>
+                        <p>Trợ lý mua sắm &middot; Vui Khỏe &amp; Thịnh Vượng</p>
+                    </div>
+                </div>
+            </header>
+
+            <main class="chat-scroll" id="chat-scroll">
+                <div class="messages" id="messages" aria-live="polite"></div>
+            </main>
+
+            <footer class="composer">
+                <form id="composer-form" class="composer-form">
+                    <textarea
+                        id="query-input"
+                        class="composer-input"
+                        placeholder="Hỏi mình về sản phẩm, giá cả, đổi trả..."
+                        rows="1"
+                        autocomplete="off"
+                    ></textarea>
+                    <button type="submit" class="btn-send" id="btn-send" aria-label="Gửi câu hỏi">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+                            <path d="M4 12L20 4L13 20L11 13L4 12Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+                        </svg>
+                    </button>
+                </form>
+                <p class="composer-hint">Enter để gửi &middot; Shift + Enter để xuống dòng</p>
+            </footer>
         </div>
-        <div class="loading" id="loading"> Giảng viên AI đang suy nghĩ...</div>
-        <div id="response-area"></div>
     </div>
 
-    <script>
-        function formatAIResponse(text) {
-            if (!text) return "";
-            return text.replace(/\n/g, '<br>')
-                       .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
-                       .replace(/- /g, '• ');
-        }
-
-        async function sendQuery() {
-            const input = document.getElementById('query');
-            const btn = document.getElementById('btn-submit');
-            const loading = document.getElementById('loading');
-            const responseArea = document.getElementById('response-area');
-            const question = input.value.trim();
-
-            if (!question) return;
-
-            loading.style.display = 'block';
-            btn.disabled = true;
-            responseArea.innerHTML = ''; 
-
-            const msgDiv = document.createElement('div');
-            msgDiv.className = 'bot-msg';
-            responseArea.appendChild(msgDiv);
-            
-            let accumulatedText = "";
-
-            try {
-                const res = await fetch('/api/query', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ query: question }) 
-                });
-
-                if (!res.ok) throw new Error('Lỗi Server hoặc Kết nối mạng');
-
-                const reader = res.body.getReader();
-                const decoder = new TextDecoder();
-                loading.style.display = 'none';
-
-                while (true) {
-                    const { done, value } = await reader.read();
-                    if (done) break;
-                    accumulatedText += decoder.decode(value, { stream: true });
-                    msgDiv.innerHTML = formatAIResponse(accumulatedText);
-                    window.scrollTo(0, document.body.scrollHeight);
-                }
-
-            } catch (err) {
-                loading.style.display = 'none';
-                responseArea.innerHTML = `<div class="error">Lỗi kết nối: ${err.message}</div>`;
-            } finally {
-                btn.disabled = false;
-            }
-        }
-
-        function handleEnter(e) {
-            if (e.key === 'Enter') sendQuery();
-        }
-    </script>
+    <script src="app.js"></script>
 </body>
 </html>
