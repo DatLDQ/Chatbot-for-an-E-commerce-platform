@@ -1,8 +1,4 @@
 # RAG Chatbot for E-commerce Platform
-
-<p align="center">
-  <img src="banner.png" width="800" alt="E-commerce RAG Chatbot Banner" />
-</p>
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.12-blue" />
   <img src="https://img.shields.io/badge/FastAPI-Backend-green" />
