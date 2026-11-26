@@ -61,21 +61,23 @@ def fold_accents(text: str) -> str:
     return text.replace("đ", "d").replace("Đ", "D")
 
 
-def vi_pretokenize_text(text: str) -> str:
-    """
-    Tra ve lai MOT CHUOI (khong phai list) da noi cac am tiet cung 1 tu ghep
-    bang dau "_" - vi du "chính sách đổi trả" -> "chính_sách đổi trả" (neu
-    underthesea nhan "đổi trả" la 2 tu rieng thi giu nguyen khoang trang giua
-    2 tu do).
+# Stopword ban khong dau (vd "co", "cua", "la") - loc trong phan am tiet bo dau,
+# vi cau hoi khong dau se khong bi VI_STOPWORDS (co dau) loc.
+_FOLDED_STOPWORDS = {fold_accents(w) for w in VI_STOPWORDS} | {"ko", "khong", "k", "nao", "gi", "vay", "shop"}
 
-    LY DO can ham rieng nay thay vi chi dung vi_bm25_tokenizer(): BM25Retriever
-    cua llama-index (ban dang dung) đã DEPRECATE va BO QUA HOAN TOAN tham so
-    `tokenizer` truyen vao from_defaults() - no van tu tokenize lai bang
-    bm25s.tokenize() voi regex noi bo. Cach duy nhat de "cay" ket qua tach tu
-    tieng Viet vao la TIEN XU LY VAN BAN THANH CHUOI co dau "_" noi tu ghep
-    TRUOC KHI dua cho bm25s.tokenize() - vi "_" nam trong \\w nen regex mac
-    dinh (?u)\\b\\w\\w+\\b se giu nguyen "chính_sách" nhu 1 token, khong tach
-    rieng "chính" va "sách" nua. Xem ViBM25Retriever trong backend_rag.py.
+
+def vi_pretokenize_text(text: str, with_folded: bool = True) -> str:
+    """
+    Tra ve MOT CHUOI da noi cac am tiet cung 1 tu ghep bang "_" (vd "chính sách
+    đổi trả" -> "chính_sách đổi_trả"), dung TRUOC KHI dua vao bm25s.tokenize().
+    Ly do: BM25Retriever cua llama-index bo qua tham so tokenizer, nen phai cay
+    ket qua tach tu vao chinh van ban (xem vi_bm25.py).
+
+    with_folded=True: noi them cac AM TIET DA BO DAU (vd "doi", "tra"). Khach
+    hang hay go khong dau ("may loc nuoc"); underthesea khong tach tu ghep duoc
+    tren van ban khong dau, nen phan khong dau so khop theo tung am tiet. Ap
+    dung CA cho tai lieu lan cau hoi, nen cau co dau van khop nhu cu (them 1
+    lop diem dong deu), cau khong dau thi khop qua lop am tiet bo dau.
     """
     text = normalize_vi(text).lower()
     if not text:
@@ -90,4 +92,14 @@ def vi_pretokenize_text(text: str) -> str:
         tokens = text.split()
 
     tokens = [t for t in tokens if t and t not in VI_STOPWORDS]
-    return " ".join(t.replace(" ", "_") for t in tokens)
+    out = [t.replace(" ", "_") for t in tokens]
+    if with_folded:
+        folded = []
+        for t in tokens:
+            for syl in t.split():
+                f = fold_accents(syl)
+                if f in _FOLDED_STOPWORDS:
+                    continue
+                folded.append("f_" + f)
+        out.extend(folded)
+    return " ".join(out)

@@ -1,10 +1,61 @@
 // ============================================================================
-// HATHYO - Trợ lý mua sắm (frontend)
+// Trợ lý mua sắm (frontend) - dùng chung cho mọi shop, shop lấy từ ?shop=<id>
 // Đọc SSE thật từ /api/query (event: token | sources | done | error),
 // quản lý sidebar lịch sử hội thoại (lưu ở database qua các API /api/conversations/*).
 // ============================================================================
 
-const SESSION_STORAGE_KEY = "hathyo_session_id";
+const SHOP_ID = (new URLSearchParams(location.search).get("shop") || "").trim().toLowerCase();
+const STORAGE_PREFIX = "chatbot_" + (SHOP_ID || "default") + "_";
+const SESSION_STORAGE_KEY = STORAGE_PREFIX + "session_id";
+const TOKEN_STORAGE_KEY = STORAGE_PREFIX + "client_token";
+let shopConfig = { name: "Shop", greeting: "" };
+
+function storageGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function storageSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function storageDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+let clientToken = storageGet(TOKEN_STORAGE_KEY);
+
+async function ensureClientToken(force) {
+    if (clientToken && !force) return clientToken;
+    const res = await fetch("/api/client/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shop: SHOP_ID || null }),
+    });
+    if (!res.ok) throw new Error("Không lấy được phiên (" + res.status + ")");
+    clientToken = (await res.json()).token;
+    storageSet(TOKEN_STORAGE_KEY, clientToken);
+    return clientToken;
+}
+
+// Mọi lời gọi API đều kèm shop + token ký bởi server. Token hỏng/hết hạn
+// (vd server đổi SECRET_KEY) -> xin token mới và thử lại 1 lần.
+async function apiFetch(url, options = {}, retried = false) {
+    await ensureClientToken();
+    const headers = Object.assign({}, options.headers || {}, { "X-Client-Token": clientToken });
+    if (SHOP_ID) headers["X-Shop"] = SHOP_ID;
+    const res = await fetch(url, Object.assign({}, options, { headers }));
+    if (res.status === 401 && !retried) {
+        await ensureClientToken(true);
+        return apiFetch(url, options, true);
+    }
+    return res;
+}
+
+async function errorDetail(res) {
+    try { const j = await res.json(); if (j && j.detail) return j.detail; } catch (e) {}
+    return "Lỗi kết nối tới server (" + res.status + ")";
+}
+
+async function loadShopConfig() {
+    try {
+        const res = await fetch("/api/shop/config" + (SHOP_ID ? "?shop=" + encodeURIComponent(SHOP_ID) : ""));
+        if (res.ok) shopConfig = await res.json();
+    } catch (e) {}
+    document.title = (shopConfig.name || "Shop") + " - Trợ lý mua sắm";
+    document.querySelectorAll("[data-shop-name]").forEach((el) => { el.textContent = shopConfig.name || "Shop"; });
+}
 
 const elMessages = document.getElementById("messages");
 const elScroll = document.getElementById("chat-scroll");
@@ -17,7 +68,7 @@ const elSidebarOverlay = document.getElementById("sidebar-overlay");
 const elSidebarToggle = document.getElementById("btn-sidebar-toggle");
 const elConversationList = document.getElementById("conversation-list");
 
-let sessionId = localStorage.getItem(SESSION_STORAGE_KEY) || null;
+let sessionId = storageGet(SESSION_STORAGE_KEY) || null;
 let isStreaming = false;
 let conversations = []; // cache danh sách hội thoại hiển thị ở sidebar
 
@@ -181,7 +232,7 @@ function showEmptyState() {
     row.innerHTML = `
         <div class="empty-state">
             <h2>Xin chào! 🌿</h2>
-            <p>Mình là trợ lý mua sắm của HATHYO. Hỏi mình về sản phẩm, giá cả, khuyến mãi, hoặc chính sách đổi trả - vận chuyển nhé.</p>
+            <p>${escapeHtml(shopConfig.greeting || ("Mình là trợ lý mua sắm của " + (shopConfig.name || "shop") + ". Hỏi mình về sản phẩm, giá cả, khuyến mãi, hoặc chính sách đổi trả - vận chuyển nhé."))}</p>
             <div class="suggestions">
                 <button type="button" class="suggestion-chip" data-q="Sản phẩm nào đang giảm giá nhiều nhất?">Giảm giá nhiều nhất?</button>
                 <button type="button" class="suggestion-chip" data-q="Chính sách đổi trả hàng như thế nào?">Chính sách đổi trả?</button>
@@ -290,7 +341,7 @@ async function sendQuery(question) {
     let receivedFirstToken = false;
 
     try {
-        const res = await fetch("/api/query", {
+        const res = await apiFetch("/api/query", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ query: question, session_id: sessionId }),
@@ -299,11 +350,11 @@ async function sendQuery(question) {
         const headerSessionId = res.headers.get("X-Session-Id");
         if (headerSessionId) {
             sessionId = headerSessionId;
-            localStorage.setItem(SESSION_STORAGE_KEY, sessionId);
+            storageSet(SESSION_STORAGE_KEY, sessionId);
         }
 
         if (!res.ok || !res.body) {
-            throw new Error("Lỗi kết nối tới server (" + res.status + ")");
+            throw new Error(await errorDetail(res));
         }
 
         const reader = res.body.getReader();
@@ -353,7 +404,7 @@ async function sendQuery(question) {
         }
     } catch (err) {
         removeTypingIndicator();
-        showErrorBubble("Lỗi kết nối: " + err.message);
+        showErrorBubble(err.message);
     } finally {
         isStreaming = false;
         elSendBtn.disabled = false;
@@ -401,7 +452,7 @@ function formatRelativeTime(unixSeconds) {
 
 async function fetchConversations() {
     try {
-        const res = await fetch("/api/conversations");
+        const res = await apiFetch("/api/conversations");
         if (!res.ok) return [];
         return await res.json();
     } catch (e) {
@@ -461,12 +512,12 @@ async function refreshConversationList() {
 async function loadConversation(targetSessionId) {
     if (isStreaming || targetSessionId === sessionId) return;
     sessionId = targetSessionId;
-    localStorage.setItem(SESSION_STORAGE_KEY, sessionId);
+    storageSet(SESSION_STORAGE_KEY, sessionId);
     renderConversationList();
     closeSidebarOnMobile();
 
     try {
-        const res = await fetch(`/api/conversations/${encodeURIComponent(sessionId)}/messages`);
+        const res = await apiFetch(`/api/conversations/${encodeURIComponent(sessionId)}/messages`);
         const messages = res.ok ? await res.json() : [];
         renderHistoryMessages(messages);
     } catch (e) {
@@ -478,7 +529,7 @@ async function loadConversation(targetSessionId) {
 async function handleDeleteConversation(targetSessionId) {
     if (!confirm("Xóa cuộc trò chuyện này? Không thể hoàn tác.")) return;
     try {
-        await fetch(`/api/conversations/${encodeURIComponent(targetSessionId)}`, { method: "DELETE" });
+        await apiFetch(`/api/conversations/${encodeURIComponent(targetSessionId)}`, { method: "DELETE" });
     } catch (e) {
         // bo qua loi mang - van cap nhat UI o phia client
     }
@@ -492,15 +543,15 @@ async function handleDeleteConversation(targetSessionId) {
 
 async function startNewConversation() {
     try {
-        const res = await fetch("/api/session/new", { method: "POST" });
+        const res = await apiFetch("/api/session/new", { method: "POST" });
         const data = await res.json();
         sessionId = data.session_id;
     } catch (e) {
         sessionId = null;
-        localStorage.removeItem(SESSION_STORAGE_KEY);
+        storageDel(SESSION_STORAGE_KEY);
     }
     if (sessionId) {
-        localStorage.setItem(SESSION_STORAGE_KEY, sessionId);
+        storageSet(SESSION_STORAGE_KEY, sessionId);
     }
     showEmptyState();
     renderConversationList();
@@ -571,6 +622,7 @@ elNewChatBtn.addEventListener("click", async () => {
 // ---------------------------------------------------------------------------
 
 async function init() {
+    await loadShopConfig();
     setSidebarOpen(!isMobileViewport());
 
     conversations = await fetchConversations();
@@ -579,7 +631,7 @@ async function init() {
     if (sessionId && conversations.some((c) => c.session_id === sessionId)) {
         // Khoi phuc dung hoi thoai da mo lan truoc (neu con ton tai)
         try {
-            const res = await fetch(`/api/conversations/${encodeURIComponent(sessionId)}/messages`);
+            const res = await apiFetch(`/api/conversations/${encodeURIComponent(sessionId)}/messages`);
             const messages = res.ok ? await res.json() : [];
             renderHistoryMessages(messages);
         } catch (e) {

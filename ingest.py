@@ -1,34 +1,103 @@
+"""
+Xay dung knowledge base (vector index) cho TUNG SHOP (tenant).
+
+Cau truc du lieu moi shop:  tenants/<tenant_id>/
+    products.json   - danh muc san pham {"products": [...]}
+    info.md         - chinh sach, gioi thieu, FAQ (markdown, chia theo ## heading)
+    storage/        - index sinh ra (khong commit)
+
+Chay tay:   python ingest.py --tenant hathyo
+Hoac goi tu trang admin (POST /api/admin/rebuild) - xem backend_rag.py.
+"""
+
 import os
 import re
+import csv
+import io
 import json
 import hashlib
+import argparse
 from dotenv import load_dotenv
 
-from llama_index.core import VectorStoreIndex, Document, Settings, StorageContext, load_index_from_storage
+from llama_index.core import VectorStoreIndex, Document, StorageContext, load_index_from_storage
 from llama_index.core.node_parser import SentenceSplitter
 
-from llm_providers import build_default_embedding
 from text_utils import normalize_vi
 
 load_dotenv()
 
-PRODUCTS_JSON_PATH = os.getenv("PRODUCTS_JSON_PATH", "hathyo_products.json")
-COMPANY_INFO_MD_PATH = os.getenv("COMPANY_INFO_MD_PATH", "ThongTinHathyo.md")
-# So luong DOCUMENT (khong phai node) xu ly moi checkpoint - sau moi checkpoint se
-# luu tien do xuong dia, neu gap loi (vd het quota) o giua chung thi lan chay sau
-# se KHONG embed lai nhung gi da xong.
+TENANTS_DIR = os.getenv("TENANTS_DIR", "tenants")
 CHECKPOINT_BATCH_SIZE = int(os.getenv("INGEST_CHECKPOINT_BATCH_SIZE", "40"))
+TEXT_SPLITTER = SentenceSplitter(chunk_size=1024, chunk_overlap=200)
 
-# Tu dong chon provider embedding, THONG NHAT voi LLM_PROVIDERS neu co the (dung
-# chung 1 bo key da khai cho ca ingest lan sinh cau tra loi). Xem chi tiet quy tac
-# chon provider trong llm_providers.py.
-embed_model, embed_info = build_default_embedding()
-if embed_model is None:
-    raise SystemExit(f"[ERROR] {embed_info}")
-print(f"[*] Dùng provider '{embed_info}' cho embedding.")
 
-Settings.embed_model = embed_model
-Settings.text_splitter = SentenceSplitter(chunk_size=1024, chunk_overlap=200)
+def tenant_dir(tenant_id: str) -> str:
+    return os.path.join(TENANTS_DIR, tenant_id)
+
+
+# ==================== CHUYEN CSV -> products.json ====================
+# Cot chap nhan (khong phan biet hoa thuong, co dau/khong dau deu duoc) - shop
+# chi can xuat file Excel/CSV tu Haravan, Sapo, Shopee, WooCommerce roi doi ten cot.
+CSV_COLUMN_ALIASES = {
+    "id": ["id", "sku", "ma", "mã", "ma san pham", "mã sản phẩm"],
+    "title": ["title", "name", "ten", "tên", "ten san pham", "tên sản phẩm"],
+    "current_price": ["current_price", "price", "gia", "giá", "gia ban", "giá bán"],
+    "original_price": ["original_price", "compare_at_price", "gia goc", "giá gốc"],
+    "discount_percent": ["discount_percent", "discount", "giam gia", "giảm giá"],
+    "stock": ["stock", "inventory", "ton kho", "tồn kho", "so luong", "số lượng"],
+    "brand": ["brand", "vendor", "thuong hieu", "thương hiệu"],
+    "url": ["url", "link", "link san pham", "link sản phẩm"],
+    "unit": ["unit", "don vi", "đơn vị"],
+    "origin": ["origin", "xuat xu", "xuất xứ"],
+    "sold_count": ["sold_count", "sold", "da ban", "đã bán"],
+    "short_description": ["short_description", "mo ta ngan", "mô tả ngắn"],
+    "full_description": ["full_description", "description", "mo ta", "mô tả"],
+}
+
+
+def products_from_csv(raw: bytes) -> list:
+    text = raw.decode("utf-8-sig")
+    try:
+        dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
+    except csv.Error:
+        dialect = csv.excel
+    reader = csv.DictReader(io.StringIO(text), dialect=dialect)
+    header_map = {}
+    for h in reader.fieldnames or []:
+        key = h.strip().lower()
+        for field, aliases in CSV_COLUMN_ALIASES.items():
+            if key in aliases:
+                header_map[h] = field
+    if "title" not in header_map.values() or "current_price" not in header_map.values():
+        raise ValueError("File CSV cần tối thiểu cột tên sản phẩm (title/tên) và giá (price/giá).")
+    products = []
+    for i, row in enumerate(reader, start=1):
+        p = {field: (row.get(h) or "").strip() for h, field in header_map.items()}
+        if not p.get("title"):
+            continue
+        p.setdefault("id", str(i))
+        if not p.get("id"):
+            p["id"] = str(i)
+        for num_field in ("stock", "discount_percent", "sold_count"):
+            if p.get(num_field):
+                digits = re.sub(r"[^\d]", "", p[num_field])
+                p[num_field] = int(digits) if digits else 0
+        products.append(p)
+    return products
+
+
+def validate_products(products: list) -> list:
+    """Chuan hoa danh sach san pham tu JSON upload; bao loi ro rang neu sai dinh dang."""
+    if not isinstance(products, list) or not products:
+        raise ValueError("Danh sách sản phẩm rỗng hoặc sai định dạng (cần {\"products\": [...]}).")
+    out = []
+    for i, p in enumerate(products, start=1):
+        if not isinstance(p, dict) or not p.get("title") or p.get("current_price") in (None, ""):
+            raise ValueError(f"Sản phẩm thứ {i} thiếu 'title' hoặc 'current_price'.")
+        p = dict(p)
+        p.setdefault("id", str(i))
+        out.append(p)
+    return out
 
 
 def load_product_documents(json_path: str) -> list:
@@ -168,14 +237,17 @@ def load_company_info_documents(md_path: str) -> list:
     return documents
 
 
-def create_knowledge_base():
+def create_knowledge_base(tenant_id: str, embed_model, log=print) -> dict:
+    """Tra ve {"documents": N, "embedded": M}. Embed tang dan (chi tai lieu moi/doi)."""
+    base = tenant_dir(tenant_id)
+    storage_dir = os.path.join(base, "storage")
     documents = []
-    documents.extend(load_product_documents(PRODUCTS_JSON_PATH))
-    documents.extend(load_company_info_documents(COMPANY_INFO_MD_PATH))
+    documents.extend(load_product_documents(os.path.join(base, "products.json")))
+    documents.extend(load_company_info_documents(os.path.join(base, "info.md")))
 
     if not documents:
-        print("[WARN] Không có tài liệu nào để ingest, dừng lại.")
-        return
+        log("[WARN] Không có tài liệu nào để ingest, dừng lại.")
+        return {"documents": len(documents), "embedded": 0}
 
     # ---- Resume tu index cu neu co, thay vi xoa lam lai tu dau ----
     # Quan trong voi free-tier yeu: neu lan chay truoc bi 429 giua chung, lan
@@ -184,14 +256,14 @@ def create_knowledge_base():
     # thay doi (vd gia san pham vua duoc cap nhat) - khong lang phi quota da dung.
     index = None
     existing_ref_info = {}
-    if os.path.exists("./storage"):
+    if os.path.exists(storage_dir):
         try:
-            ctx = StorageContext.from_defaults(persist_dir="./storage")
-            index = load_index_from_storage(ctx)
+            ctx = StorageContext.from_defaults(persist_dir=storage_dir)
+            index = load_index_from_storage(ctx, embed_model=embed_model)
             existing_ref_info = dict(index.ref_doc_info)
-            print(f"[*] Tìm thấy index cũ với {len(existing_ref_info)} tài liệu.")
+            log(f"[*] Tìm thấy index cũ với {len(existing_ref_info)} tài liệu.")
         except Exception as e:
-            print(f"[WARN] Không load được index cũ ({e}), sẽ tạo mới từ đầu.")
+            log(f"[WARN] Không load được index cũ ({e}), sẽ tạo mới từ đầu.")
 
     pending = []
     changed_doc_ids = []
@@ -205,18 +277,18 @@ def create_knowledge_base():
         # con lai: da co va noi dung khong doi -> bo qua, khong embed lai
 
     if not pending:
-        print("[*] Không có tài liệu mới hoặc thay đổi nào - index đã đầy đủ và cập nhật.")
-        return
+        log("[*] Không có tài liệu mới hoặc thay đổi nào - index đã đầy đủ và cập nhật.")
+        return {"documents": len(documents), "embedded": 0}
 
     skipped = len(documents) - len(pending)
-    print(
+    log(
         f"[*] Cần embed {len(pending)}/{len(documents)} tài liệu "
         f"({len(changed_doc_ids)} tài liệu đã đổi nội dung, còn lại là tài liệu mới). "
         f"Bỏ qua {skipped} tài liệu không đổi."
     )
 
     if index is None:
-        index = VectorStoreIndex.from_documents([])
+        index = VectorStoreIndex.from_documents([], embed_model=embed_model)
 
     # Xoa node cu cua nhung tai lieu DA DOI NOI DUNG truoc khi embed lai (tranh
     # trung lap 2 phien ban cu/moi cua cung 1 san pham trong index)
@@ -224,35 +296,45 @@ def create_knowledge_base():
         try:
             index.delete_ref_doc(doc_id, delete_from_docstore=True)
         except Exception as e:
-            print(f"[WARN] Không xóa được node cũ của '{doc_id}': {e}")
+            log(f"[WARN] Không xóa được node cũ của '{doc_id}': {e}")
 
     total_batches = (len(pending) + CHECKPOINT_BATCH_SIZE - 1) // CHECKPOINT_BATCH_SIZE
     for i in range(0, len(pending), CHECKPOINT_BATCH_SIZE):
         batch_docs = pending[i: i + CHECKPOINT_BATCH_SIZE]
         batch_no = i // CHECKPOINT_BATCH_SIZE + 1
-        print(f"[*] Đang embed batch {batch_no}/{total_batches} ({len(batch_docs)} tài liệu)...")
+        log(f"[*] Đang embed batch {batch_no}/{total_batches} ({len(batch_docs)} tài liệu)...")
 
         try:
             # Tach node truoc roi insert CA LO 1 LUOT (khong phai tung doc mot)
             # de RotatingEmbedding gop chung thanh 1-vai API call thay vi 1 call/doc.
-            nodes = Settings.text_splitter.get_nodes_from_documents(batch_docs)
+            nodes = TEXT_SPLITTER.get_nodes_from_documents(batch_docs)
             index.insert_nodes(nodes)
         except Exception as e:
-            print(f"[ERROR] Lỗi ở batch {batch_no}/{total_batches}: {e}")
-            print("[*] Lưu lại tiến độ đã hoàn thành (các batch trước) trước khi dừng...")
-            index.storage_context.persist(persist_dir="./storage")
-            print(
+            log(f"[ERROR] Lỗi ở batch {batch_no}/{total_batches}: {e}")
+            log("[*] Lưu lại tiến độ đã hoàn thành (các batch trước) trước khi dừng...")
+            index.storage_context.persist(persist_dir=storage_dir)
+            log(
                 "[*] Đã lưu. Chờ hết rate-limit/quota rồi chạy lại `python ingest.py` để "
                 "TIẾP TỤC - các tài liệu đã embed xong sẽ KHÔNG bị embed lại."
             )
-            return
+            raise RuntimeError(f"Embed dừng ở batch {batch_no}/{total_batches}: {e}. Đã lưu tiến độ, chạy lại để tiếp tục.")
 
         # Checkpoint: luu ngay sau MOI batch thanh cong, khong doi den cuoi cung -
         # neu batch ke tiep loi, nhung gi da lam xong van duoc giu lai.
-        index.storage_context.persist(persist_dir="./storage")
+        index.storage_context.persist(persist_dir=storage_dir)
 
-    print(f"[*] Hoàn tất! Tổng cộng {len(documents)} tài liệu trong knowledge base tại ./storage")
+    log(f"[*] Hoàn tất! Tổng cộng {len(documents)} tài liệu trong knowledge base tại {storage_dir}")
+    return {"documents": len(documents), "embedded": len(pending)}
 
 
 if __name__ == "__main__":
-    create_knowledge_base()
+    from llm_providers import build_default_embedding
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tenant", default="hathyo")
+    args = ap.parse_args()
+    emb, info = build_default_embedding()
+    if emb is None:
+        raise SystemExit(f"[ERROR] {info}")
+    print(f"[*] Dùng provider '{info}' cho embedding.")
+    print(create_knowledge_base(args.tenant, emb))

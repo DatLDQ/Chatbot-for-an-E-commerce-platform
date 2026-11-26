@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản trị chatbot</title>
+<style>
+  :root { --ink:#1d2b24; --muted:#5f6f67; --line:#dfe5e1; --bg:#f6f8f7; --brand:#234F3A; --warn:#a4471c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 920px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px; margin-top:16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input, textarea, select { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  textarea { min-height:70px; }
+  button { background:var(--brand); color:#fff; border:0; border-radius:8px; padding:9px 16px; font:600 14px system-ui; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--brand); border:1px solid var(--brand); }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .stats { display:grid; grid-template-columns: repeat(4, 1fr); gap:12px; }
+  .stat { border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .stat b { display:block; font-size:22px; }
+  .bar { height:8px; background:#e8ece9; border-radius:99px; overflow:hidden; margin-top:6px; }
+  .bar > div { height:100%; background:var(--brand); }
+  pre { background:#f1f4f2; padding:12px; border-radius:8px; white-space:pre-wrap; word-break:break-all; font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); }
+  .plans { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+  .plan { border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .msg { margin-top:10px; font-size:14px; }
+  .msg.err { color: var(--warn); }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+  @media (max-width: 640px) { .row, .plans { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <div id="login">
+    <h1>Quản trị chatbot</h1>
+    <p class="muted">Nhập khoá quản trị của shop (bắt đầu bằng <code>sk_shop_</code>).</p>
+    <section>
+      <label for="key">Khoá quản trị</label>
+      <input id="key" type="password" autocomplete="off">
+      <div class="actions"><button id="btn-login">Đăng nhập</button></div>
+      <div class="msg err" id="login-msg"></div>
+    </section>
+  </div>
+
+  <div id="app" hidden>
+    <h1 id="shop-title">Shop</h1>
+    <p class="muted" id="plan-line"></p>
+
+    <section>
+      <h2>Tổng quan 30 ngày</h2>
+      <div class="stats">
+        <div class="stat"><span class="muted">Hội thoại</span><b id="s-conv">0</b></div>
+        <div class="stat"><span class="muted">Câu trả lời</span><b id="s-ans">0</b></div>
+        <div class="stat"><span class="muted">Trả lời được</span><b id="s-rate">–</b></div>
+        <div class="stat"><span class="muted">Tin nhắn tháng này</span><b id="s-usage">0</b><div class="bar"><div id="usage-bar" style="width:0"></div></div></div>
+      </div>
+      <h2 style="margin-top:18px">Câu hỏi nhiều nhất</h2>
+      <table><tbody id="top-q"></tbody></table>
+    </section>
+
+    <section>
+      <h2>Dữ liệu cho chatbot</h2>
+      <p class="muted" id="data-line"></p>
+      <label>Danh sách sản phẩm (.csv hoặc .json). CSV cần cột tên + giá; nên có tồn kho, link, thương hiệu, mô tả.</label>
+      <input type="file" id="f-products" accept=".csv,.json">
+      <label>Chính sách / giới thiệu / câu hỏi thường gặp (.md hoặc .txt, chia mục bằng dòng bắt đầu "## ")</label>
+      <input type="file" id="f-info" accept=".md,.txt">
+      <div class="actions">
+        <button id="btn-upload">Tải lên</button>
+        <button id="btn-rebuild" class="secondary">Cập nhật dữ liệu cho chatbot</button>
+        <span class="muted" id="rebuild-msg"></span>
+      </div>
+      <div class="msg" id="data-msg"></div>
+    </section>
+
+    <section>
+      <h2>Thông tin shop</h2>
+      <div class="row">
+        <div><label>Tên shop</label><input id="c-name"></div>
+        <div><label>Website</label><input id="c-domain" placeholder="shopcuaban.vn"></div>
+        <div><label>Hotline</label><input id="c-hotline"></div>
+        <div><label>Email hỗ trợ</label><input id="c-email"></div>
+      </div>
+      <label>Shop bán gì (1 câu)</label><input id="c-description">
+      <label>Slogan / giọng văn</label><input id="c-tagline">
+      <label>Lời chào khi khách mở chat</label><textarea id="c-greeting"></textarea>
+      <label>Domain được nhúng chatbot (cách nhau bằng dấu phẩy)</label>
+      <input id="c-allowed_origins" placeholder="https://shopcuaban.vn,https://www.shopcuaban.vn">
+      <div class="actions"><button id="btn-save">Lưu</button></div>
+      <div class="msg" id="settings-msg"></div>
+    </section>
+
+    <section>
+      <h2>Gắn chatbot lên website</h2>
+      <p class="muted">Dán đoạn này trước thẻ &lt;/body&gt; của website (Haravan, Sapo, WordPress đều có ô chèn mã).</p>
+      <pre id="embed"></pre>
+      <div class="actions"><button class="secondary" id="btn-copy">Sao chép</button><a id="preview" target="_blank">Xem thử chatbot</a></div>
+    </section>
+
+    <section>
+      <h2>Gói dịch vụ</h2>
+      <div class="plans" id="plans"></div>
+      <div class="msg" id="billing-msg"></div>
+      <h2 style="margin-top:18px">Lịch sử thanh toán</h2>
+      <table><thead><tr><th>Mã</th><th>Gói</th><th>Số tiền</th><th>Trạng thái</th><th>Ngày</th></tr></thead><tbody id="payments"></tbody></table>
+    </section>
+
+    <section>
+      <h2>Bảo mật</h2>
+      <div class="actions">
+        <button class="secondary" id="btn-rotate">Đổi khoá quản trị</button>
+        <button class="secondary" id="btn-logout">Đăng xuất</button>
+      </div>
+      <div class="msg" id="sec-msg"></div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let KEY = sessionStorage.getItem("admin_key") || "";
+const vnd = (n) => Number(n || 0).toLocaleString("vi-VN") + "đ";
+const day = (t) => t ? new Date(t * 1000).toLocaleDateString("vi-VN") : "–";
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({ "X-Admin-Key": KEY }, opts.headers || {});
+  const res = await fetch(path, Object.assign({}, opts, { headers }));
+  let body = null;
+  try { body = await res.json(); } catch (e) {}
+  if (!res.ok) throw new Error((body && body.detail) || ("Lỗi " + res.status));
+  return body;
+}
+function say(id, text, err) { const el = $(id); el.textContent = text || ""; el.className = "msg" + (err ? " err" : ""); }
+
+async function load() {
+  const me = await api("/api/admin/me");
+  const t = me.tenant;
+  $("login").hidden = true; $("app").hidden = false;
+  $("shop-title").textContent = t.name;
+  $("plan-line").textContent = `Gói ${me.plan.label}` + (me.plan.expires_at ? ` · hết hạn ${day(me.plan.expires_at)}` : "") + (me.plan.active ? "" : " · ĐÃ HẾT HẠN");
+  $("s-conv").textContent = me.stats_30d.conversations;
+  $("s-ans").textContent = me.stats_30d.answers;
+  $("s-rate").textContent = me.stats_30d.answer_rate == null ? "–" : Math.round(me.stats_30d.answer_rate * 100) + "%";
+  $("s-usage").textContent = `${me.usage.messages} / ${me.usage.limit}`;
+  $("usage-bar").style.width = Math.min(100, me.usage.limit ? me.usage.messages / me.usage.limit * 100 : 100) + "%";
+  $("top-q").innerHTML = "";
+  for (const q of me.stats_30d.top_questions) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td></td><td style='width:60px'></td>";
+    tr.children[0].textContent = q.question; tr.children[1].textContent = q.count;
+    $("top-q").appendChild(tr);
+  }
+  $("data-line").textContent = `${me.data.products} sản phẩm · ` + (me.data.has_info ? "đã có file chính sách" : "chưa có file chính sách") + " · " + (me.data.has_index ? "chatbot đã học dữ liệu" : "chatbot CHƯA học dữ liệu");
+  for (const f of ["name", "domain", "hotline", "email", "description", "tagline", "greeting", "allowed_origins"]) $("c-" + f).value = t[f] || "";
+  $("embed").textContent = me.embed_code;
+  $("preview").href = "/chat?shop=" + encodeURIComponent(t.id);
+  renderPlans(me);
+  renderRebuild(me.rebuild);
+  const pays = await api("/api/billing/payments");
+  $("payments").innerHTML = "";
+  for (const p of pays) {
+    const tr = document.createElement("tr");
+    for (const v of [p.order_code, p.plan + " × " + p.months + " tháng", vnd(p.amount), p.status === "paid" ? "Đã thanh toán" : "Chờ thanh toán", day(p.created_at)]) {
+      const td = document.createElement("td"); td.textContent = v; tr.appendChild(td);
+    }
+    $("payments").appendChild(tr);
+  }
+}
+
+function renderPlans(me) {
+  $("plans").innerHTML = "";
+  for (const id of ["basic", "pro"]) {
+    const p = me.plans[id];
+    const div = document.createElement("div"); div.className = "plan";
+    div.innerHTML = `<b></b><div class="muted"></div><div style="font-size:20px;margin:6px 0"></div>
+      <select><option value="1">1 tháng</option><option value="3">3 tháng</option><option value="6">6 tháng</option><option value="12">12 tháng</option></select>
+      <div class="actions"><button>Thanh toán qua VietQR</button></div>`;
+    div.querySelector("b").textContent = p.label + (me.plan.plan === id && me.plan.active ? " (đang dùng)" : "");
+    div.querySelector(".muted").textContent = p.messages.toLocaleString("vi-VN") + " câu trả lời / tháng";
+    div.querySelector("div[style]").textContent = vnd(p.price) + " / tháng";
+    const btn = div.querySelector("button");
+    btn.disabled = !me.payos_enabled;
+    if (!me.payos_enabled) btn.title = "Chưa bật thanh toán online";
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        const r = await api("/api/billing/checkout", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plan: id, months: Number(div.querySelector("select").value) }) });
+        location.href = r.checkout_url;
+      } catch (e) { say("billing-msg", e.message, true); btn.disabled = false; }
+    };
+    $("plans").appendChild(div);
+  }
+  if (!me.payos_enabled) say("billing-msg", "Thanh toán online chưa bật. Liên hệ nhà cung cấp để chuyển khoản và kích hoạt gói.");
+}
+
+let pollTimer = null;
+function renderRebuild(st) {
+  const running = st && st.state === "running";
+  $("btn-rebuild").disabled = running;
+  $("rebuild-msg").textContent = st && st.message ? st.message : "";
+  if (running && !pollTimer) pollTimer = setInterval(async () => {
+    const s = await api("/api/admin/rebuild-status");
+    if (s.state !== "running") { clearInterval(pollTimer); pollTimer = null; load(); } else renderRebuild(s);
+  }, 3000);
+}
+
+$("btn-login").onclick = async () => {
+  KEY = $("key").value.trim();
+  try { await load(); sessionStorage.setItem("admin_key", KEY); } catch (e) { say("login-msg", e.message, true); }
+};
+$("btn-logout").onclick = () => { sessionStorage.removeItem("admin_key"); location.reload(); };
+$("btn-save").onclick = async () => {
+  const body = {};
+  for (const f of ["name", "domain", "hotline", "email", "description", "tagline", "greeting", "allowed_origins"]) body[f] = $("c-" + f).value.trim();
+  try { await api("/api/admin/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); say("settings-msg", "Đã lưu."); load(); }
+  catch (e) { say("settings-msg", e.message, true); }
+};
+$("btn-upload").onclick = async () => {
+  const msgs = [];
+  try {
+    for (const [inputId, path] of [["f-products", "/api/admin/products"], ["f-info", "/api/admin/info"]]) {
+      const f = $(inputId).files[0];
+      if (!f) continue;
+      const fd = new FormData(); fd.append("file", f);
+      const r = await api(path, { method: "POST", body: fd });
+      msgs.push(r.products != null ? `Đã nhận ${r.products} sản phẩm.` : "Đã nhận file chính sách.");
+    }
+    say("data-msg", msgs.length ? msgs.join(" ") + " Bấm 'Cập nhật dữ liệu cho chatbot' để áp dụng." : "Chưa chọn file nào.");
+  } catch (e) { say("data-msg", e.message, true); }
+};
+$("btn-rebuild").onclick = async () => {
+  try { await api("/api/admin/rebuild", { method: "POST" }); renderRebuild({ state: "running", message: "Đang xử lý..." }); }
+  catch (e) { say("data-msg", e.message, true); }
+};
+$("btn-copy").onclick = () => navigator.clipboard.writeText($("embed").textContent);
+$("btn-rotate").onclick = async () => {
+  if (!confirm("Khoá cũ sẽ ngừng hoạt động ngay. Tiếp tục?")) return;
+  const r = await api("/api/admin/rotate-key", { method: "POST" });
+  KEY = r.admin_key; sessionStorage.setItem("admin_key", KEY);
+  say("sec-msg", "Khoá mới (lưu lại ngay, chỉ hiện 1 lần): " + KEY);
+};
+const qs = new URLSearchParams(location.search);
+if (KEY) load().catch(() => {});
+if (qs.get("paid")) setTimeout(() => say("billing-msg", "Cảm ơn bạn! Gói sẽ được kích hoạt ngay khi ngân hàng xác nhận (thường dưới 1 phút)."), 300);
+</script>
+</body>
+</html>
