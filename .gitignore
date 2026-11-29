@@ -1,11 +1,18 @@
 .env
 __pycache__/
 *.pyc
+venv/
+# Du lieu sinh ra / du lieu that cua khach - KHONG commit
+*.db
+*.db-wal
+*.db-shm
 storage/
+cache_answers.json
+tenants/*/storage/
+tenants/*/cache_answers.json
+# Du lieu shop that (chi giu shop demo hathyo trong repo)
+tenants/*
+!tenants/hathyo/
 raw_files/
 data/
 Backup/
-cache_answers.json
-extract_text.py
-split_data.py
-venv/

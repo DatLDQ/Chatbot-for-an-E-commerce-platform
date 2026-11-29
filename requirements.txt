@@ -3,6 +3,9 @@ uvicorn
 python-dotenv
 pydantic
 aiosqlite
+python-multipart
+httpx
+payos
 
 llama-index-core
 llama-index-embeddings-google-genai
@@ -11,13 +14,9 @@ llama-index-llms-google-genai
 llama-index-llms-groq
 llama-index-llms-openai
 llama-index-retrievers-bm25
-sentence-transformers
 underthesea
-
-pymupdf
-python-pptx
-python-docx
 pandas
-tabulate
-
 google-genai
+
+# Chi can khi RERANKER_BACKEND=local (keo theo torch ~2GB):
+# sentence-transformers
